@@ -5,6 +5,7 @@ import { CATEGORIES, PLATFORMS, type Group } from "@/lib/groups";
 
 type Sort = "popular" | "recent" | "az";
 const PAGE = 48;
+const JOINED_KEY = "groupfinder:joined";
 
 function norm(s: string) {
   return s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -34,6 +35,31 @@ export default function Directory({ groups }: { groups: Group[] }) {
   const [city, setCity] = useState("all");
   const [sort, setSort] = useState<Sort>("popular");
   const [limit, setLimit] = useState(PAGE);
+  const [status, setStatus] = useState<"all" | "joined" | "not">("all");
+  const [joined, setJoined] = useState<Set<number>>(new Set());
+
+  // joined groups are remembered in this browser (localStorage)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(JOINED_KEY);
+      if (raw) setJoined(new Set(JSON.parse(raw) as number[]));
+    } catch {}
+  }, []);
+  const saveJoined = (next: Set<number>) => {
+    setJoined(next);
+    try {
+      localStorage.setItem(JOINED_KEY, JSON.stringify([...next]));
+    } catch {}
+  };
+  const markJoined = (id: number) => {
+    if (!joined.has(id)) saveJoined(new Set(joined).add(id));
+  };
+  const toggleJoined = (id: number) => {
+    const next = new Set(joined);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    saveJoined(next);
+  };
 
   // read filters from URL once (shareable links)
   useEffect(() => {
@@ -44,6 +70,8 @@ export default function Directory({ groups }: { groups: Group[] }) {
     setCountry(p.get("country") ?? "all");
     setCity(p.get("city") ?? "all");
     setSort((p.get("sort") as Sort) ?? "popular");
+    const st = p.get("status");
+    if (st === "joined" || st === "not") setStatus(st);
   }, []);
 
   useEffect(() => {
@@ -54,15 +82,18 @@ export default function Directory({ groups }: { groups: Group[] }) {
     if (country !== "all") p.set("country", country);
     if (city !== "all") p.set("city", city);
     if (sort !== "popular") p.set("sort", sort);
+    if (status !== "all") p.set("status", status);
     const s = p.toString();
     window.history.replaceState(null, "", s ? `?${s}` : window.location.pathname);
     setLimit(PAGE);
-  }, [q, platform, cat, country, city, sort]);
+  }, [q, platform, cat, country, city, sort, status]);
 
   const terms = norm(q).split(/\s+/).filter(Boolean);
 
   // each filter's options are counted against the other active filters
   const matches = (g: Group, skip?: "cat" | "country" | "city" | "platform") => {
+    if (status === "joined" && !joined.has(g.id)) return false;
+    if (status === "not" && joined.has(g.id)) return false;
     if (skip !== "platform" && platform !== "all" && g.platform !== platform) return false;
     if (skip !== "cat" && cat !== "all" && !g.categories.includes(cat)) return false;
     if (skip !== "country" && country !== "all" && !g.countries.includes(country)) return false;
@@ -78,9 +109,9 @@ export default function Directory({ groups }: { groups: Group[] }) {
     return true;
   };
 
-  const catCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "cat")).map((g) => g.categories)), [groups, q, platform, country, city]); // eslint-disable-line
-  const countryCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "country")).map((g) => g.countries)), [groups, q, platform, cat, city]); // eslint-disable-line
-  const cityCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "city")).map((g) => g.cities)), [groups, q, platform, cat, country]); // eslint-disable-line
+  const catCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "cat")).map((g) => g.categories)), [groups, q, platform, country, city, status, joined]); // eslint-disable-line
+  const countryCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "country")).map((g) => g.countries)), [groups, q, platform, cat, city, status, joined]); // eslint-disable-line
+  const cityCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "city")).map((g) => g.cities)), [groups, q, platform, cat, country, status, joined]); // eslint-disable-line
   const platformCounts = useMemo(() => countBy(groups.map((g) => [g.platform])), [groups]);
 
   const filtered = useMemo(() => {
@@ -89,11 +120,11 @@ export default function Directory({ groups }: { groups: Group[] }) {
     else if (sort === "az") list.sort((a, b) => norm(a.name ?? "~").localeCompare(norm(b.name ?? "~")));
     else list.sort((a, b) => b.times_seen - a.times_seen);
     return list;
-  }, [groups, q, platform, cat, country, city, sort]); // eslint-disable-line
+  }, [groups, q, platform, cat, country, city, sort, status, joined]); // eslint-disable-line
 
   const countries = [...countryCounts.entries()].sort((a, b) => b[1] - a[1]);
   const cities = [...cityCounts.entries()].sort((a, b) => b[1] - a[1]);
-  const anyFilter = q || platform !== "all" || cat !== "all" || country !== "all" || city !== "all";
+  const anyFilter = status !== "all" || q || platform !== "all" || cat !== "all" || country !== "all" || city !== "all";
 
   return (
     <main>
@@ -183,6 +214,14 @@ export default function Directory({ groups }: { groups: Group[] }) {
             </select>
           </label>
           <label>
+            <span>My groups</span>
+            <select value={status} onChange={(e) => setStatus(e.target.value as "all" | "joined" | "not")}>
+              <option value="all">All groups</option>
+              <option value="not">Not joined yet</option>
+              <option value="joined">Joined ({joined.size})</option>
+            </select>
+          </label>
+          <label>
             <span>Sort</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
               <option value="popular">Most shared</option>
@@ -201,6 +240,7 @@ export default function Directory({ groups }: { groups: Group[] }) {
                   setCat("all");
                   setCountry("all");
                   setCity("all");
+                  setStatus("all");
                 }}
               >
                 Reset
@@ -230,7 +270,7 @@ export default function Directory({ groups }: { groups: Group[] }) {
             const primary = CATEGORIES[g.category ?? "other"] ?? CATEGORIES.other;
             const loc = g.cities.length ? g.cities.join(" · ") : g.region ?? g.countries.join(" · ");
             return (
-              <article key={g.id} className="card">
+              <article key={g.id} className={joined.has(g.id) ? "card joined" : "card"}>
                 <div className="avatar" aria-hidden>
                   {primary.icon}
                 </div>
@@ -250,16 +290,35 @@ export default function Directory({ groups }: { groups: Group[] }) {
                     ))}
                   </div>
                 </div>
-                <a className={`join ${g.platform}`} href={g.join_url} target="_blank" rel="noopener noreferrer nofollow">
-                  Join
-                </a>
+                <div className="actions">
+                  <a
+                    className={`join ${g.platform}`}
+                    href={g.join_url}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    onClick={() => markJoined(g.id)}
+                  >
+                    {joined.has(g.id) ? "Open" : "Join"}
+                  </a>
+                  <button
+                    className={joined.has(g.id) ? "mark on" : "mark"}
+                    onClick={() => toggleJoined(g.id)}
+                    title={joined.has(g.id) ? "Tap to mark as not joined" : "Already in this group? Tap to mark it"}
+                  >
+                    {joined.has(g.id) ? "✓ Joined" : "Mark joined"}
+                  </button>
+                </div>
               </article>
             );
           })}
         </section>
 
         {filtered.length === 0 && (
-          <p className="empty">No groups match. Try a different city or clear the filters.</p>
+          <p className="empty">
+            {status === "joined" && joined.size === 0
+              ? "You haven't marked any groups yet. Tap Join or “Mark joined” on a group and it shows up here."
+              : "No groups match. Try a different city or clear the filters."}
+          </p>
         )}
 
         {filtered.length > limit && (
@@ -270,7 +329,7 @@ export default function Directory({ groups }: { groups: Group[] }) {
 
         <footer>
           Groups are collected from public invite links shared in community chats. GroupFinder isn&apos;t affiliated with
-          WhatsApp, Facebook or Telegram. Be careful with anyone asking for money. Facebook and Telegram groups are coming
+          WhatsApp, Facebook or Telegram. Your joined list is saved in this browser only. Be careful with anyone asking for money. Facebook and Telegram groups are coming
           soon.
         </footer>
       </div>

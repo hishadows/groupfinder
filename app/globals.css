@@ -107,3 +107,11 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px
   .bar label { flex: 1 1 45%; }
   .count { margin-left: 0; width: 100%; }
 }
+
+.actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; align-self: center; }
+.actions .join { text-align: center; }
+.mark { border: 1px solid var(--line); background: #fff; color: var(--muted); font-size: 11px; padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+.mark:hover { border-color: var(--wa); color: var(--wa-dark); }
+.mark.on { background: #dcfce7; border-color: #86efac; color: #166534; font-weight: 600; }
+.card.joined { background: #f0fdf4; border-color: #bbf7d0; }
+.card.joined .join { background: #fff; color: var(--wa-dark); box-shadow: none; border: 1px solid #86efac; }
