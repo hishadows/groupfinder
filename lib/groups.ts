@@ -62,6 +62,13 @@ export const CATEGORIES: Record<string, { label: string; icon: string; color: st
   travel: { label: "Travel", icon: "✈️", color: "#D5F5B8" },
   visa: { label: "Visa", icon: "🛂", color: "#F3E8C7" },
   investing: { label: "Investing", icon: "📈", color: "#E4E4E4" },
+  business: { label: "Business", icon: "🚀", color: "#FFE0B8" },
+  tech: { label: "Tech & coding", icon: "💻", color: "#CDE3FF" },
+  creators: { label: "Creators", icon: "🎬", color: "#FFD1DC" },
+  entertainment: { label: "Movies & fun", icon: "🍿", color: "#F9D8FF" },
+  hobbies: { label: "Sports & hobbies", icon: "⚽", color: "#C8F7DC" },
+  languages: { label: "Languages", icon: "🗣️", color: "#FFF1B8" },
+  news: { label: "News", icon: "📰", color: "#E6E1D6" },
   other: { label: "Other", icon: "💬", color: "#EDEAE3" },
 };
 

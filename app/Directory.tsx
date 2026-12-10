@@ -244,6 +244,8 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
           </button>
           {Object.entries(CATEGORIES)
             .filter(([id]) => catCounts.get(id) || cat === id)
+            // biggest categories first, "Other" always last
+            .sort(([a], [b]) => (a === "other" ? 1 : b === "other" ? -1 : (catCounts.get(b) ?? 0) - (catCounts.get(a) ?? 0)))
             .map(([id, c]) => (
               <button
                 key={id}
