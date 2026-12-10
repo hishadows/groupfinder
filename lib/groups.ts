@@ -1,0 +1,66 @@
+export type Group = {
+  id: number;
+  platform: string;
+  name: string | null;
+  description: string | null;
+  join_url: string;
+  category: string | null;
+  categories: string[];
+  city: string | null;
+  cities: string[];
+  region: string | null;
+  country: string | null;
+  countries: string[];
+  times_seen: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+};
+
+// Public, read-only key. Row access is limited by RLS + column grants on the database side.
+const SUPABASE_URL =
+  process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://omussxfyrztjahbdrrpi.supabase.co";
+const SUPABASE_KEY =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_ZhD-X_r_d2A7SHsEobtnsA_k7utA7i5";
+
+export async function fetchGroups(): Promise<Group[]> {
+  const out: Group[] = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/public_groups?select=*&order=times_seen.desc,last_seen_at.desc`,
+      {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          Range: `${from}-${from + pageSize - 1}`,
+        },
+        next: { revalidate: 600 },
+      }
+    );
+    if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
+    const rows = (await res.json()) as Group[];
+    out.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return out;
+}
+
+export const CATEGORIES: Record<string, { label: string; icon: string }> = {
+  rides: { label: "Rides & Carpool", icon: "🚗" },
+  housing: { label: "Housing & Rooms", icon: "🏠" },
+  jobs: { label: "Jobs & Shifts", icon: "💼" },
+  students: { label: "Students", icon: "🎓" },
+  study_help: { label: "Study help", icon: "📚" },
+  community: { label: "Community", icon: "🤝" },
+  buy_sell: { label: "Buy & Sell", icon: "🛒" },
+  travel: { label: "Travel", icon: "✈️" },
+  visa: { label: "Visa & Immigration", icon: "🛂" },
+  investing: { label: "Investing", icon: "📈" },
+  other: { label: "Other", icon: "💬" },
+};
+
+export const PLATFORMS: { id: string; label: string; icon: string; soon?: boolean }[] = [
+  { id: "whatsapp", label: "WhatsApp", icon: "🟢" },
+  { id: "facebook", label: "Facebook", icon: "🔵", soon: true },
+  { id: "telegram", label: "Telegram", icon: "✈️", soon: true },
+];
