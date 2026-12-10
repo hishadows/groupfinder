@@ -56,6 +56,8 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
   const [added, setAdded] = useState<Added>("any");
   const [limit, setLimit] = useState(PAGE);
   const [joined, setJoined] = useState<Set<number>>(new Set());
+  // joined set as of page load: used for ordering so cards don't jump when tapped
+  const [joinedAtLoad, setJoinedAtLoad] = useState<Set<number>>(new Set());
   const [now, setNow] = useState(generatedAt);
   const [adding, setAdding] = useState(false);
 
@@ -63,7 +65,11 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
     setNow(Date.now());
     try {
       const raw = localStorage.getItem(JOINED_KEY);
-      if (raw) setJoined(new Set(JSON.parse(raw) as number[]));
+      if (raw) {
+        const ids = JSON.parse(raw) as number[];
+        setJoined(new Set(ids));
+        setJoinedAtLoad(new Set(ids));
+      }
     } catch {}
     const p = new URLSearchParams(window.location.search);
     setQ(p.get("q") ?? "");
@@ -155,10 +161,10 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
     else if (sort === "recent") list.sort((a, b) => (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? ""));
     else if (sort === "az") list.sort((a, b) => norm(a.name ?? "~").localeCompare(norm(b.name ?? "~")));
     else list.sort((a, b) => b.times_seen - a.times_seen);
-    // joined groups go to the bottom; sort order is kept within each part (Array.sort is stable)
-    list.sort((a, b) => Number(joined.has(a.id)) - Number(joined.has(b.id)));
+    // groups joined before this page load go to the bottom; sort order is kept within each part (stable sort)
+    list.sort((a, b) => Number(joinedAtLoad.has(a.id)) - Number(joinedAtLoad.has(b.id)));
     return list;
-  }, [...deps, sort]);
+  }, [...deps, sort, joinedAtLoad]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
   const countries = [...countryCounts.entries()].sort((a, b) => b[1] - a[1]);
