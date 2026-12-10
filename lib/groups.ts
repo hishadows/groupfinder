@@ -24,6 +24,11 @@ const SUPABASE_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_ZhD-X_r_d2A7SHsEobtnsA_k7utA7i5";
 
 export async function fetchGroups(): Promise<Group[]> {
+  // local design previews only
+  if (process.env.GF_MOCK_FILE) {
+    const fs = await import("node:fs/promises");
+    return JSON.parse(await fs.readFile(process.env.GF_MOCK_FILE, "utf8")) as Group[];
+  }
   const out: Group[] = [];
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {

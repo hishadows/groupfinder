@@ -42,7 +42,7 @@ button { cursor: pointer; }
 /* hero */
 .hero { padding: 44px 18px 8px; }
 .hero h1 { font-family: var(--display); font-weight: 800; font-size: clamp(40px, 8vw, 76px); line-height: .95; letter-spacing: -0.05em; margin: 0 0 14px; }
-.hl { background: var(--lime); padding: 0 .12em; border-radius: .18em; box-decoration-break: clone; }
+.hl { color: #111113; background: var(--lime); padding: 0 .12em; border-radius: .18em; box-decoration-break: clone; }
 .sub { color: var(--muted); font-size: 17px; margin: 0 0 20px; max-width: 560px; }
 .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
 .stat { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-size: 14px; color: var(--muted); }
