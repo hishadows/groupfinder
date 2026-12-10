@@ -155,6 +155,8 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
     else if (sort === "recent") list.sort((a, b) => (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? ""));
     else if (sort === "az") list.sort((a, b) => norm(a.name ?? "~").localeCompare(norm(b.name ?? "~")));
     else list.sort((a, b) => b.times_seen - a.times_seen);
+    // joined groups go to the bottom; sort order is kept within each part (Array.sort is stable)
+    list.sort((a, b) => Number(joined.has(a.id)) - Number(joined.has(b.id)));
     return list;
   }, [...deps, sort]);
   /* eslint-enable react-hooks/exhaustive-deps */
