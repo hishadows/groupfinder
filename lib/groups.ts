@@ -14,6 +14,7 @@ export type Group = {
   times_seen: number;
   first_seen_at: string | null;
   last_seen_at: string | null;
+  code: string | null;
 };
 
 // Public, read-only key. Row access is limited by RLS + column grants on the database side.
@@ -45,18 +46,18 @@ export async function fetchGroups(): Promise<Group[]> {
   return out;
 }
 
-export const CATEGORIES: Record<string, { label: string; icon: string }> = {
-  rides: { label: "Rides & Carpool", icon: "🚗" },
-  housing: { label: "Housing & Rooms", icon: "🏠" },
-  jobs: { label: "Jobs & Shifts", icon: "💼" },
-  students: { label: "Students", icon: "🎓" },
-  study_help: { label: "Study help", icon: "📚" },
-  community: { label: "Community", icon: "🤝" },
-  buy_sell: { label: "Buy & Sell", icon: "🛒" },
-  travel: { label: "Travel", icon: "✈️" },
-  visa: { label: "Visa & Immigration", icon: "🛂" },
-  investing: { label: "Investing", icon: "📈" },
-  other: { label: "Other", icon: "💬" },
+export const CATEGORIES: Record<string, { label: string; icon: string; color: string }> = {
+  rides: { label: "Rides", icon: "🚗", color: "#FFE27A" },
+  housing: { label: "Housing", icon: "🏠", color: "#B8F2C9" },
+  jobs: { label: "Jobs", icon: "💼", color: "#BFD7FF" },
+  students: { label: "Students", icon: "🎓", color: "#E2CCFF" },
+  study_help: { label: "Study help", icon: "📚", color: "#FFD3B6" },
+  community: { label: "Community", icon: "🫶", color: "#FFC8E6" },
+  buy_sell: { label: "Buy & sell", icon: "🛍️", color: "#C9F0F5" },
+  travel: { label: "Travel", icon: "✈️", color: "#D5F5B8" },
+  visa: { label: "Visa", icon: "🛂", color: "#F3E8C7" },
+  investing: { label: "Investing", icon: "📈", color: "#E4E4E4" },
+  other: { label: "Other", icon: "💬", color: "#EDEAE3" },
 };
 
 export const PLATFORMS: { id: string; label: string; icon: string; soon?: boolean }[] = [

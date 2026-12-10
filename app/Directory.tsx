@@ -2,10 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CATEGORIES, PLATFORMS, type Group } from "@/lib/groups";
+import AddGroup from "./AddGroup";
 
-type Sort = "popular" | "recent" | "az";
+type Sort = "popular" | "new" | "recent" | "az";
+type Status = "all" | "joined" | "not";
+type Added = "any" | "today" | "7" | "30";
 const PAGE = 48;
 const JOINED_KEY = "groupfinder:joined";
+const DAY = 86400000;
 
 function norm(s: string) {
   return s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -17,52 +21,50 @@ function countBy<T extends string>(items: T[][]) {
   return m;
 }
 
-function timeAgo(iso: string | null) {
+function ago(iso: string | null, now: number) {
   if (!iso) return "";
-  const d = (Date.now() - new Date(iso).getTime()) / 86400000;
+  const d = (now - new Date(iso).getTime()) / DAY;
   if (d < 1) return "today";
   if (d < 2) return "yesterday";
-  if (d < 30) return `${Math.floor(d)} days ago`;
-  if (d < 365) return `${Math.floor(d / 30)} mo ago`;
-  return `${Math.floor(d / 365)} yr ago`;
+  if (d < 30) return `${Math.floor(d)}d ago`;
+  if (d < 365) return `${Math.floor(d / 30)}mo ago`;
+  return `${Math.floor(d / 365)}y ago`;
 }
 
-export default function Directory({ groups }: { groups: Group[] }) {
+function Avatar({ g }: { g: Group }) {
+  const c = CATEGORIES[g.category ?? "other"] ?? CATEGORIES.other;
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="avatar" style={{ background: c.color }} aria-hidden>
+      <span>{c.icon}</span>
+      {g.code && g.platform === "whatsapp" && !failed && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/api/avatar/${g.code}`} alt="" loading="lazy" onError={() => setFailed(true)} />
+      )}
+    </div>
+  );
+}
+
+export default function Directory({ groups, generatedAt }: { groups: Group[]; generatedAt: number }) {
   const [q, setQ] = useState("");
   const [platform, setPlatform] = useState("all");
   const [cat, setCat] = useState("all");
   const [country, setCountry] = useState("all");
   const [city, setCity] = useState("all");
   const [sort, setSort] = useState<Sort>("popular");
+  const [status, setStatus] = useState<Status>("all");
+  const [added, setAdded] = useState<Added>("any");
   const [limit, setLimit] = useState(PAGE);
-  const [status, setStatus] = useState<"all" | "joined" | "not">("all");
   const [joined, setJoined] = useState<Set<number>>(new Set());
+  const [now, setNow] = useState(generatedAt);
+  const [adding, setAdding] = useState(false);
 
-  // joined groups are remembered in this browser (localStorage)
   useEffect(() => {
+    setNow(Date.now());
     try {
       const raw = localStorage.getItem(JOINED_KEY);
       if (raw) setJoined(new Set(JSON.parse(raw) as number[]));
     } catch {}
-  }, []);
-  const saveJoined = (next: Set<number>) => {
-    setJoined(next);
-    try {
-      localStorage.setItem(JOINED_KEY, JSON.stringify([...next]));
-    } catch {}
-  };
-  const markJoined = (id: number) => {
-    if (!joined.has(id)) saveJoined(new Set(joined).add(id));
-  };
-  const toggleJoined = (id: number) => {
-    const next = new Set(joined);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    saveJoined(next);
-  };
-
-  // read filters from URL once (shareable links)
-  useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     setQ(p.get("q") ?? "");
     setPlatform(p.get("platform") ?? "all");
@@ -72,6 +74,9 @@ export default function Directory({ groups }: { groups: Group[] }) {
     setSort((p.get("sort") as Sort) ?? "popular");
     const st = p.get("status");
     if (st === "joined" || st === "not") setStatus(st);
+    const ad = p.get("added");
+    if (ad === "today" || ad === "7" || ad === "30") setAdded(ad);
+    if (p.get("add") === "1") setAdding(true);
   }, []);
 
   useEffect(() => {
@@ -83,18 +88,48 @@ export default function Directory({ groups }: { groups: Group[] }) {
     if (city !== "all") p.set("city", city);
     if (sort !== "popular") p.set("sort", sort);
     if (status !== "all") p.set("status", status);
+    if (added !== "any") p.set("added", added);
     const s = p.toString();
     window.history.replaceState(null, "", s ? `?${s}` : window.location.pathname);
     setLimit(PAGE);
-  }, [q, platform, cat, country, city, sort, status]);
+  }, [q, platform, cat, country, city, sort, status, added]);
+
+  const saveJoined = (next: Set<number>) => {
+    setJoined(next);
+    try {
+      localStorage.setItem(JOINED_KEY, JSON.stringify([...next]));
+    } catch {}
+  };
+  const markJoined = (id: number) => !joined.has(id) && saveJoined(new Set(joined).add(id));
+  const toggleJoined = (id: number) => {
+    const next = new Set(joined);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    saveJoined(next);
+  };
+
+  // "added" windows: today = since local midnight
+  const since = useMemo(() => {
+    const midnight = new Date(now);
+    midnight.setHours(0, 0, 0, 0);
+    return { today: midnight.getTime(), "7": now - 7 * DAY, "30": now - 30 * DAY } as Record<Exclude<Added, "any">, number>;
+  }, [now]);
+  const firstSeen = (g: Group) => (g.first_seen_at ? new Date(g.first_seen_at).getTime() : 0);
+  const stats = useMemo(
+    () => ({
+      today: groups.filter((g) => firstSeen(g) >= since.today).length,
+      week: groups.filter((g) => firstSeen(g) >= since["7"]).length,
+      month: groups.filter((g) => firstSeen(g) >= since["30"]).length,
+    }),
+    [groups, since]
+  );
 
   const terms = norm(q).split(/\s+/).filter(Boolean);
-
-  // each filter's options are counted against the other active filters
-  const matches = (g: Group, skip?: "cat" | "country" | "city" | "platform") => {
+  const matches = (g: Group, skip?: "cat" | "country" | "city") => {
     if (status === "joined" && !joined.has(g.id)) return false;
     if (status === "not" && joined.has(g.id)) return false;
-    if (skip !== "platform" && platform !== "all" && g.platform !== platform) return false;
+    if (added !== "any" && firstSeen(g) < since[added]) return false;
+    if (platform !== "all" && g.platform !== platform) return false;
     if (skip !== "cat" && cat !== "all" && !g.categories.includes(cat)) return false;
     if (skip !== "country" && country !== "all" && !g.countries.includes(country)) return false;
     if (skip !== "city" && city !== "all" && !g.cities.includes(city)) return false;
@@ -108,205 +143,233 @@ export default function Directory({ groups }: { groups: Group[] }) {
     }
     return true;
   };
-
-  const catCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "cat")).map((g) => g.categories)), [groups, q, platform, country, city, status, joined]); // eslint-disable-line
-  const countryCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "country")).map((g) => g.countries)), [groups, q, platform, cat, city, status, joined]); // eslint-disable-line
-  const cityCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "city")).map((g) => g.cities)), [groups, q, platform, cat, country, status, joined]); // eslint-disable-line
+  const deps = [groups, q, platform, cat, country, city, status, joined, added, since];
+  /* eslint-disable react-hooks/exhaustive-deps */
+  const catCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "cat")).map((g) => g.categories)), deps);
+  const countryCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "country")).map((g) => g.countries)), deps);
+  const cityCounts = useMemo(() => countBy(groups.filter((g) => matches(g, "city")).map((g) => g.cities)), deps);
   const platformCounts = useMemo(() => countBy(groups.map((g) => [g.platform])), [groups]);
-
   const filtered = useMemo(() => {
     const list = groups.filter((g) => matches(g));
-    if (sort === "recent") list.sort((a, b) => (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? ""));
+    if (sort === "new") list.sort((a, b) => firstSeen(b) - firstSeen(a));
+    else if (sort === "recent") list.sort((a, b) => (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? ""));
     else if (sort === "az") list.sort((a, b) => norm(a.name ?? "~").localeCompare(norm(b.name ?? "~")));
     else list.sort((a, b) => b.times_seen - a.times_seen);
     return list;
-  }, [groups, q, platform, cat, country, city, sort, status, joined]); // eslint-disable-line
+  }, [...deps, sort]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   const countries = [...countryCounts.entries()].sort((a, b) => b[1] - a[1]);
   const cities = [...cityCounts.entries()].sort((a, b) => b[1] - a[1]);
-  const anyFilter = status !== "all" || q || platform !== "all" || cat !== "all" || country !== "all" || city !== "all";
+  const anyFilter =
+    q || platform !== "all" || cat !== "all" || country !== "all" || city !== "all" || status !== "all" || added !== "any";
+  const reset = () => {
+    setQ("");
+    setPlatform("all");
+    setCat("all");
+    setCountry("all");
+    setCity("all");
+    setStatus("all");
+    setAdded("any");
+  };
 
   return (
-    <main>
-      <header className="hero">
-        <div className="wrap">
-          <div className="brand">
-            <span className="logo">💬</span> GroupFinder
-          </div>
-          <h1>Find a group. Tap join.</h1>
-          <p className="sub">
-            {groups.length.toLocaleString()} community groups for rides, rooms, jobs, students and more, sorted by city and topic.
-          </p>
-          <div className="search">
-            <span aria-hidden>🔎</span>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Try “Windsor rides”, “Birmingham accommodation”, “Amazon shifts”…"
-              aria-label="Search groups"
-            />
-            {q && (
-              <button className="clear" onClick={() => setQ("")} aria-label="Clear search">
-                ✕
-              </button>
-            )}
-          </div>
-          <nav className="platforms" aria-label="Platform">
-            <button className={platform === "all" ? "on" : ""} onClick={() => setPlatform("all")}>
-              All platforms
+    <>
+      <nav className="top">
+        <div className="wrap top-in">
+          <a className="logo" href="/">
+            groupfinder<i />
+          </a>
+          <button className="cta" onClick={() => setAdding(true)}>
+            + add group
+          </button>
+        </div>
+      </nav>
+
+      <header className="wrap hero">
+        <h1>
+          find your <span className="hl">people</span> ✦
+        </h1>
+        <p className="sub">Community WhatsApp groups for rides, rooms, jobs and student life. Pick a city, tap join.</p>
+
+        <div className="stats">
+          <span className="stat">
+            <b>{groups.length.toLocaleString()}</b> groups
+          </span>
+          <button className={added === "today" ? "stat lime on" : "stat lime"} onClick={() => setAdded(added === "today" ? "any" : "today")}>
+            🔥 <b>+{stats.today}</b> today
+          </button>
+          <button className={added === "7" ? "stat on" : "stat"} onClick={() => setAdded(added === "7" ? "any" : "7")}>
+            <b>+{stats.week}</b> this week
+          </button>
+          <button className={added === "30" ? "stat on" : "stat"} onClick={() => setAdded(added === "30" ? "any" : "30")}>
+            <b>+{stats.month}</b> last 30 days
+          </button>
+        </div>
+
+        <div className="search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2.2" />
+            <path d="m20 20-3.5-3.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="windsor rides, birmingham rooms, amazon shifts…"
+            aria-label="Search groups"
+          />
+          {q && (
+            <button className="clear" onClick={() => setQ("")} aria-label="Clear search">
+              ✕
             </button>
-            {PLATFORMS.map((p) => (
-              <button
-                key={p.id}
-                className={platform === p.id ? "on" : ""}
-                disabled={p.soon && !platformCounts.get(p.id)}
-                onClick={() => setPlatform(p.id)}
-              >
-                {p.icon} {p.label}
-                {p.soon && !platformCounts.get(p.id) ? <em>soon</em> : <small>{platformCounts.get(p.id) ?? 0}</small>}
-              </button>
-            ))}
-          </nav>
+          )}
         </div>
       </header>
 
-      <div className="wrap">
+      <main className="wrap">
         <section className="chips" aria-label="Category">
           <button className={cat === "all" ? "chip on" : "chip"} onClick={() => setCat("all")}>
-            ✨ All
+            all
           </button>
           {Object.entries(CATEGORIES)
             .filter(([id]) => catCounts.get(id) || cat === id)
             .map(([id, c]) => (
-              <button key={id} className={cat === id ? "chip on" : "chip"} onClick={() => setCat(cat === id ? "all" : id)}>
+              <button
+                key={id}
+                className={cat === id ? "chip on" : "chip"}
+                style={cat === id ? { background: c.color } : undefined}
+                onClick={() => setCat(cat === id ? "all" : id)}
+              >
                 {c.icon} {c.label} <small>{catCounts.get(id) ?? 0}</small>
               </button>
             ))}
         </section>
 
-        <section className="bar">
-          <label>
-            <span>Country</span>
-            <select
-              value={country}
-              onChange={(e) => {
-                setCountry(e.target.value);
-                setCity("all");
-              }}
-            >
-              <option value="all">Anywhere</option>
-              {countries.map(([c, n]) => (
-                <option key={c} value={c}>
-                  {c} ({n})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>City</span>
-            <select value={city} onChange={(e) => setCity(e.target.value)}>
-              <option value="all">All cities</option>
-              {cities.map(([c, n]) => (
-                <option key={c} value={c}>
-                  {c} ({n})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>My groups</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value as "all" | "joined" | "not")}>
-              <option value="all">All groups</option>
-              <option value="not">Not joined yet</option>
-              <option value="joined">Joined ({joined.size})</option>
-            </select>
-          </label>
-          <label>
-            <span>Sort</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-              <option value="popular">Most shared</option>
-              <option value="recent">Recently seen</option>
-              <option value="az">A–Z</option>
-            </select>
-          </label>
-          <div className="count">
-            <b>{filtered.length}</b> groups
-            {anyFilter && (
-              <button
-                className="link"
-                onClick={() => {
-                  setQ("");
-                  setPlatform("all");
-                  setCat("all");
-                  setCountry("all");
-                  setCity("all");
-                  setStatus("all");
-                }}
-              >
-                Reset
-              </button>
-            )}
-          </div>
+        <section className="filters">
+          <select value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform">
+            <option value="all">all apps</option>
+            {PLATFORMS.map((p) => (
+              <option key={p.id} value={p.id} disabled={!platformCounts.get(p.id)}>
+                {p.label}
+                {platformCounts.get(p.id) ? ` (${platformCounts.get(p.id)})` : " (soon)"}
+              </option>
+            ))}
+          </select>
+          <select
+            value={country}
+            onChange={(e) => {
+              setCountry(e.target.value);
+              setCity("all");
+            }}
+            aria-label="Country"
+          >
+            <option value="all">🌍 anywhere</option>
+            {countries.map(([c, n]) => (
+              <option key={c} value={c}>
+                {c} ({n})
+              </option>
+            ))}
+          </select>
+          <select value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
+            <option value="all">📍 any city</option>
+            {cities.map(([c, n]) => (
+              <option key={c} value={c}>
+                {c} ({n})
+              </option>
+            ))}
+          </select>
+          <select value={added} onChange={(e) => setAdded(e.target.value as Added)} aria-label="Added">
+            <option value="any">🕒 added any time</option>
+            <option value="today">added today ({stats.today})</option>
+            <option value="7">last 7 days ({stats.week})</option>
+            <option value="30">last 30 days ({stats.month})</option>
+          </select>
+          <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label="My groups">
+            <option value="all">✓ all groups</option>
+            <option value="not">not joined yet</option>
+            <option value="joined">joined ({joined.size})</option>
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
+            <option value="popular">↓ most shared</option>
+            <option value="new">↓ newest</option>
+            <option value="recent">↓ recently active</option>
+            <option value="az">↓ a–z</option>
+          </select>
         </section>
 
+        <div className="result-line">
+          <span>
+            <b>{filtered.length}</b> groups
+          </span>
+          {anyFilter && (
+            <button className="link" onClick={reset}>
+              clear filters
+            </button>
+          )}
+        </div>
+
         {cities.length > 0 && city === "all" && (
-          <section className="popular-cities">
-            {cities.slice(0, 12).map(([c, n]) => (
+          <section className="cities">
+            {cities.slice(0, 10).map(([c, n]) => (
               <button key={c} onClick={() => setCity(c)}>
-                📍 {c} <small>{n}</small>
+                {c} <small>{n}</small>
               </button>
             ))}
           </section>
         )}
 
         {cat === "investing" && (
-          <p className="warn">
-            ⚠️ Investment and trading groups are a common source of scams. Never send money or share OTPs with strangers.
-          </p>
+          <p className="warn">heads up: investment groups are a classic scam spot. never send money or OTPs to strangers.</p>
         )}
 
         <section className="grid">
           {filtered.slice(0, limit).map((g) => {
-            const primary = CATEGORIES[g.category ?? "other"] ?? CATEGORIES.other;
+            const isJoined = joined.has(g.id);
+            const isNew = firstSeen(g) >= since["7"];
             const loc = g.cities.length ? g.cities.join(" · ") : g.region ?? g.countries.join(" · ");
             return (
-              <article key={g.id} className={joined.has(g.id) ? "card joined" : "card"}>
-                <div className="avatar" aria-hidden>
-                  {primary.icon}
-                </div>
-                <div className="body">
-                  <h3 title={g.name ?? undefined}>{g.name?.trim() || "Unnamed group"}</h3>
-                  {g.description && <p className="desc">{g.description}</p>}
-                  <div className="meta">
-                    {loc && <span>📍 {loc}</span>}
-                    <span title="How many times this invite was shared in the groups we track">🔁 {g.times_seen}×</span>
-                    {g.last_seen_at && <span>🕒 {timeAgo(g.last_seen_at)}</span>}
+              <article key={g.id} className={isJoined ? "card joined" : "card"}>
+                <div className="card-top">
+                  <Avatar g={g} />
+                  <div className="card-title">
+                    <h3 title={g.name ?? undefined}>{g.name?.trim() || "unnamed group"}</h3>
+                    <p className="meta">
+                      {loc && <span>{loc}</span>}
+                      <span>shared {g.times_seen}×</span>
+                      {g.last_seen_at && <span>{ago(g.last_seen_at, now)}</span>}
+                    </p>
                   </div>
+                  {isNew && <span className="new">new</span>}
+                </div>
+                {g.description && <p className="desc">{g.description}</p>}
+                <div className="card-bottom">
                   <div className="tags">
-                    {g.categories.map((c) => (
+                    {g.categories.slice(0, 3).map((c) => (
                       <button key={c} className="tag" onClick={() => setCat(c)}>
-                        {CATEGORIES[c]?.label ?? c}
+                        {CATEGORIES[c]?.icon} {CATEGORIES[c]?.label ?? c}
                       </button>
                     ))}
                   </div>
-                </div>
-                <div className="actions">
-                  <a
-                    className={`join ${g.platform}`}
-                    href={g.join_url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    onClick={() => markJoined(g.id)}
-                  >
-                    {joined.has(g.id) ? "Open" : "Join"}
-                  </a>
-                  <button
-                    className={joined.has(g.id) ? "mark on" : "mark"}
-                    onClick={() => toggleJoined(g.id)}
-                    title={joined.has(g.id) ? "Tap to mark as not joined" : "Already in this group? Tap to mark it"}
-                  >
-                    {joined.has(g.id) ? "✓ Joined" : "Mark joined"}
-                  </button>
+                  <div className="actions">
+                    <button
+                      className={isJoined ? "check on" : "check"}
+                      onClick={() => toggleJoined(g.id)}
+                      title={isJoined ? "joined (tap to undo)" : "already in it? mark as joined"}
+                      aria-label={isJoined ? "Marked as joined. Tap to undo" : "Mark as joined"}
+                      aria-pressed={isJoined}
+                    >
+                      ✓
+                    </button>
+                    <a
+                      className={isJoined ? "join is-joined" : "join"}
+                      href={g.join_url}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      onClick={() => markJoined(g.id)}
+                    >
+                      {isJoined ? "joined" : "join →"}
+                    </a>
+                  </div>
                 </div>
               </article>
             );
@@ -314,25 +377,37 @@ export default function Directory({ groups }: { groups: Group[] }) {
         </section>
 
         {filtered.length === 0 && (
-          <p className="empty">
-            {status === "joined" && joined.size === 0
-              ? "You haven't marked any groups yet. Tap Join or “Mark joined” on a group and it shows up here."
-              : "No groups match. Try a different city or clear the filters."}
-          </p>
+          <div className="empty">
+            <p>
+              {status === "joined" && joined.size === 0
+                ? "nothing here yet. tap join or ✓ on a group and it lands here."
+                : "no groups match that. try another city or clear filters."}
+            </p>
+            <button className="cta" onClick={() => setAdding(true)}>
+              + add a group
+            </button>
+          </div>
         )}
 
         {filtered.length > limit && (
           <div className="more">
-            <button onClick={() => setLimit(limit + PAGE)}>Show more ({filtered.length - limit} left)</button>
+            <button onClick={() => setLimit(limit + PAGE)}>show more · {filtered.length - limit} left</button>
           </div>
         )}
 
         <footer>
-          Groups are collected from public invite links shared in community chats. GroupFinder isn&apos;t affiliated with
-          WhatsApp, Facebook or Telegram. Your joined list is saved in this browser only. Be careful with anyone asking for money. Facebook and Telegram groups are coming
-          soon.
+          <p>
+            Links come from public invites shared in community chats. Not affiliated with WhatsApp, Facebook or Telegram.
+            Your joined list lives in this browser only. Never send money to strangers.
+          </p>
+          <p>Facebook + Telegram groups coming soon.</p>
         </footer>
-      </div>
-    </main>
+      </main>
+
+      <button className="fab" onClick={() => setAdding(true)} aria-label="Add a group">
+        +
+      </button>
+      <AddGroup open={adding} onClose={() => setAdding(false)} />
+    </>
   );
 }
