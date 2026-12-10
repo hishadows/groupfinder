@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CATEGORIES, PLATFORMS, type Group } from "@/lib/groups";
 import AddGroup from "./AddGroup";
+import BrandIcon, { brand } from "./BrandIcon";
 import Pathfynder from "./Pathfynder";
 import { Fragment } from "react";
 
@@ -21,6 +22,17 @@ function countBy<T extends string>(items: T[][]) {
   const m = new Map<T, number>();
   for (const arr of items) for (const v of arr) m.set(v, (m.get(v) ?? 0) + 1);
   return m;
+}
+
+function compact(n: number) {
+  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1000) return `${+(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k`;
+  return String(n);
+}
+
+// WhatsApp groups: how often the link got shared. Facebook groups: member count (log-scaled so both mix sensibly).
+function popularity(g: Group) {
+  return g.times_seen + (g.member_count ? Math.log10(g.member_count) * 5 : 0);
 }
 
 function ago(iso: string | null, now: number) {
@@ -43,6 +55,9 @@ function Avatar({ g }: { g: Group }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={`/api/avatar/${g.code}`} alt="" loading="lazy" onError={() => setFailed(true)} />
       )}
+      <span className="pbadge">
+        <BrandIcon platform={g.platform} size={14} />
+      </span>
     </div>
   );
 }
@@ -162,7 +177,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
     if (sort === "new") list.sort((a, b) => firstSeen(b) - firstSeen(a));
     else if (sort === "recent") list.sort((a, b) => (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? ""));
     else if (sort === "az") list.sort((a, b) => norm(a.name ?? "~").localeCompare(norm(b.name ?? "~")));
-    else list.sort((a, b) => b.times_seen - a.times_seen);
+    else list.sort((a, b) => popularity(b) - popularity(a));
     // groups joined before this page load go to the bottom; sort order is kept within each part (stable sort)
     list.sort((a, b) => Number(joinedAtLoad.has(a.id)) - Number(joinedAtLoad.has(b.id)));
     return list;
@@ -171,8 +186,16 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
 
   const countries = [...countryCounts.entries()].sort((a, b) => b[1] - a[1]);
   const cities = [...cityCounts.entries()].sort((a, b) => b[1] - a[1]);
-  const anyFilter =
-    q || platform !== "all" || cat !== "all" || country !== "all" || city !== "all" || status !== "all" || added !== "any";
+  const addedLabel = { today: "added today", "7": "last 7 days", "30": "last 30 days" } as const;
+  const active = [
+    q && { key: "q", label: `“${q}”`, clear: () => setQ("") },
+    platform !== "all" && { key: "p", label: brand(platform).label, clear: () => setPlatform("all") },
+    cat !== "all" && { key: "c", label: `${CATEGORIES[cat]?.icon ?? ""} ${CATEGORIES[cat]?.label ?? cat}`, clear: () => setCat("all") },
+    country !== "all" && { key: "co", label: country, clear: () => { setCountry("all"); setCity("all"); } },
+    city !== "all" && { key: "ci", label: city, clear: () => setCity("all") },
+    added !== "any" && { key: "a", label: addedLabel[added], clear: () => setAdded("any") },
+    status !== "all" && { key: "s", label: status === "joined" ? "my groups" : "not joined", clear: () => setStatus("all") },
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
   const reset = () => {
     setQ("");
     setPlatform("all");
@@ -201,7 +224,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
         <h1>
           find your <span className="hl">people</span> ✦
         </h1>
-        <p className="sub">Community WhatsApp groups for rides, rooms, jobs and student life. Pick a city, tap join.</p>
+        <p className="sub">WhatsApp, Facebook and Telegram groups for rides, rooms, jobs and student life. Pick a city, tap join.</p>
 
         <div className="stats">
           <span className="stat">
@@ -226,7 +249,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="windsor rides, birmingham rooms, amazon shifts…"
+            placeholder="windsor rides, toronto rooms, amazon shifts…"
             aria-label="Search groups"
           />
           {q && (
@@ -238,9 +261,29 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
       </header>
 
       <main className="wrap">
+        <section className="ptabs" role="tablist" aria-label="App">
+          <button role="tab" aria-selected={platform === "all"} className={platform === "all" ? "ptab on" : "ptab"} onClick={() => setPlatform("all")}>
+            all<span className="pl"> apps</span> <small>{groups.length.toLocaleString()}</small>
+          </button>
+          {PLATFORMS.map((p) => (
+            <button
+              key={p.id}
+              role="tab"
+              aria-selected={platform === p.id}
+              aria-label={`${p.label} groups`}
+              className={platform === p.id ? "ptab on" : "ptab"}
+              style={platform === p.id ? ({ "--pc": brand(p.id).color } as CSSProperties) : undefined}
+              onClick={() => setPlatform(platform === p.id ? "all" : p.id)}
+              disabled={!platformCounts.get(p.id)}
+            >
+              <BrandIcon platform={p.id} size={18} /> <span className="pl">{p.label}</span> <small>{(platformCounts.get(p.id) ?? 0).toLocaleString()}</small>
+            </button>
+          ))}
+        </section>
+
         <section className="chips" aria-label="Category">
           <button className={cat === "all" ? "chip on" : "chip"} onClick={() => setCat("all")}>
-            all
+            all topics
           </button>
           {Object.entries(CATEGORIES)
             .filter(([id]) => catCounts.get(id) || cat === id)
@@ -258,78 +301,79 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
             ))}
         </section>
 
-        <section className="filters">
-          <select value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform">
-            <option value="all">all apps</option>
-            {PLATFORMS.map((p) => (
-              <option key={p.id} value={p.id} disabled={!platformCounts.get(p.id)}>
-                {p.label}
-                {platformCounts.get(p.id) ? ` (${platformCounts.get(p.id)})` : " (soon)"}
-              </option>
-            ))}
-          </select>
-          <select
-            value={country}
-            onChange={(e) => {
-              setCountry(e.target.value);
-              setCity("all");
-            }}
-            aria-label="Country"
-          >
-            <option value="all">🌍 anywhere</option>
-            {countries.map(([c, n]) => (
-              <option key={c} value={c}>
-                {c} ({n})
-              </option>
-            ))}
-          </select>
-          <select value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
-            <option value="all">📍 any city</option>
-            {cities.map(([c, n]) => (
-              <option key={c} value={c}>
-                {c} ({n})
-              </option>
-            ))}
-          </select>
-          <select value={added} onChange={(e) => setAdded(e.target.value as Added)} aria-label="Added">
-            <option value="any">🕒 added any time</option>
-            <option value="today">added today ({stats.today})</option>
-            <option value="7">last 7 days ({stats.week})</option>
-            <option value="30">last 30 days ({stats.month})</option>
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label="My groups">
-            <option value="all">✓ all groups</option>
-            <option value="not">not joined yet</option>
-            <option value="joined">joined ({joined.size})</option>
-          </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
-            <option value="popular">↓ most shared</option>
-            <option value="new">↓ newest</option>
-            <option value="recent">↓ recently active</option>
-            <option value="az">↓ a–z</option>
-          </select>
+        <section className="filters" aria-label="More filters">
+          <label className={country !== "all" ? "pick on" : "pick"}>
+            <span>🌍</span>
+            <select
+              value={country}
+              onChange={(e) => {
+                setCountry(e.target.value);
+                setCity("all");
+              }}
+              aria-label="Country"
+            >
+              <option value="all">any country</option>
+              {countries.map(([c, n]) => (
+                <option key={c} value={c}>
+                  {c} ({n})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={city !== "all" ? "pick on" : "pick"}>
+            <span>📍</span>
+            <select value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
+              <option value="all">any city</option>
+              {cities.map(([c, n]) => (
+                <option key={c} value={c}>
+                  {c} ({n})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={added !== "any" ? "pick on" : "pick"}>
+            <span>🕒</span>
+            <select value={added} onChange={(e) => setAdded(e.target.value as Added)} aria-label="Added">
+              <option value="any">added any time</option>
+              <option value="today">added today ({stats.today})</option>
+              <option value="7">last 7 days ({stats.week})</option>
+              <option value="30">last 30 days ({stats.month})</option>
+            </select>
+          </label>
+          <label className={status !== "all" ? "pick on" : "pick"}>
+            <span>✓</span>
+            <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label="My groups">
+              <option value="all">joined or not</option>
+              <option value="not">not joined yet</option>
+              <option value="joined">my groups ({joined.size})</option>
+            </select>
+          </label>
+          <label className="pick sort">
+            <span>↕</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
+              <option value="popular">most popular</option>
+              <option value="new">newest</option>
+              <option value="recent">recently active</option>
+              <option value="az">a–z</option>
+            </select>
+          </label>
         </section>
 
         <div className="result-line">
           <span>
-            <b>{filtered.length}</b> groups
+            <b>{filtered.length.toLocaleString()}</b> groups
           </span>
-          {anyFilter && (
+          {active.map((f) => (
+            <button key={f.key} className="active-f" onClick={f.clear} aria-label={`Remove filter ${f.label}`}>
+              {f.label} <i>✕</i>
+            </button>
+          ))}
+          {active.length > 1 && (
             <button className="link" onClick={reset}>
-              clear filters
+              clear all
             </button>
           )}
         </div>
-
-        {cities.length > 0 && city === "all" && (
-          <section className="cities">
-            {cities.slice(0, 10).map(([c, n]) => (
-              <button key={c} onClick={() => setCity(c)}>
-                {c} <small>{n}</small>
-              </button>
-            ))}
-          </section>
-        )}
 
         {cat === "investing" && (
           <p className="warn">heads up: investment groups are a classic scam spot. never send money or OTPs to strangers.</p>
@@ -339,7 +383,9 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
           {filtered.slice(0, limit).map((g, i) => {
             const isJoined = joined.has(g.id);
             const isNew = firstSeen(g) >= since["7"];
-            const loc = g.cities.length ? g.cities.join(" · ") : g.region ?? g.countries.join(" · ");
+            const loc = g.cities.length
+              ? g.cities.slice(0, 2).join(" · ") + (g.cities.length > 2 ? ` +${g.cities.length - 2}` : "")
+              : g.region ?? g.countries.slice(0, 2).join(" · ");
             return (
               <Fragment key={g.id}>
               {i === 6 && <Pathfynder />}
@@ -350,7 +396,8 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
                     <h3 title={g.name ?? undefined}>{g.name?.trim() || "unnamed group"}</h3>
                     <p className="meta">
                       {loc && <span>{loc}</span>}
-                      <span>shared {g.times_seen}×</span>
+                      {g.member_count ? <span>{compact(g.member_count)}+ members</span> : null}
+                      {g.times_seen > 1 && <span>shared {g.times_seen}×</span>}
                       {g.last_seen_at && <span>{ago(g.last_seen_at, now)}</span>}
                     </p>
                   </div>
@@ -376,13 +423,19 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
                       ✓
                     </button>
                     <a
-                      className={isJoined ? "join is-joined" : "join"}
+                      className={isJoined ? "join is-joined" : `join on-${g.platform}`}
                       href={g.join_url}
                       target="_blank"
                       rel="noopener noreferrer nofollow"
                       onClick={() => markJoined(g.id)}
                     >
-                      {isJoined ? "joined" : "join →"}
+                      {isJoined ? (
+                        "joined"
+                      ) : (
+                        <>
+                          <BrandIcon platform={g.platform} size={14} mono /> join
+                        </>
+                      )}
                     </a>
                   </div>
                 </div>
@@ -425,7 +478,6 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
             </a>{" "}
             for rides
           </p>
-          <p>Facebook + Telegram groups coming soon.</p>
         </footer>
       </main>
 

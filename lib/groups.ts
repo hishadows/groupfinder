@@ -15,6 +15,7 @@ export type Group = {
   first_seen_at: string | null;
   last_seen_at: string | null;
   code: string | null;
+  member_count: number | null;
 };
 
 // Public, read-only key. Row access is limited by RLS + column grants on the database side.
@@ -74,6 +75,6 @@ export const CATEGORIES: Record<string, { label: string; icon: string; color: st
 
 export const PLATFORMS: { id: string; label: string; icon: string; soon?: boolean }[] = [
   { id: "whatsapp", label: "WhatsApp", icon: "🟢" },
-  { id: "facebook", label: "Facebook", icon: "🔵", soon: true },
-  { id: "telegram", label: "Telegram", icon: "✈️", soon: true },
+  { id: "facebook", label: "Facebook", icon: "🔵" },
+  { id: "telegram", label: "Telegram", icon: "✈️" },
 ];
