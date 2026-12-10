@@ -43,7 +43,7 @@ export default function AddGroup({ open, onClose }: { open: boolean; onClose: ()
       const res = await fetch("/api/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ link, category, website, t: openedAt.current }),
+        body: JSON.stringify({ link, category, website, elapsed: Date.now() - openedAt.current }),
       });
       const out = (await res.json()) as Result;
       setResult(out);

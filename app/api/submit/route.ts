@@ -20,14 +20,14 @@ function fail(error: string, status = 400) {
 }
 
 export async function POST(req: Request) {
-  let body: { link?: string; category?: string; website?: string; t?: number };
+  let body: { link?: string; category?: string; website?: string; elapsed?: number };
   try {
     body = await req.json();
   } catch {
     return fail("invalid_link");
   }
-  // honeypot field + "filled the form inhumanly fast" check
-  if (body.website || (typeof body.t === "number" && Date.now() - body.t < 1500)) {
+  // honeypot field + "filled the form inhumanly fast" check (elapsed is measured in the browser)
+  if (body.website || (typeof body.elapsed === "number" && body.elapsed < 1500)) {
     return NextResponse.json({ ok: true, status: "added" });
   }
   const code = extractInviteCode(String(body.link ?? ""));
