@@ -39,11 +39,15 @@ export async function fetchInvite(code: string): Promise<InviteInfo> {
       cache: "no-store",
       signal: AbortSignal.timeout(6000),
     });
-    if (!res.ok) return { status: "unknown" };
+    if (!res.ok) return { status: "unknown" }; // 429 / 5xx etc: can't tell, try again later
     const html = await res.text();
     const title = meta(html, "og:title");
     const image = meta(html, "og:image");
-    if (!title || /^whatsapp group invite$/i.test(title)) return { status: "invalid" };
+    if (!title || /^whatsapp group invite$/i.test(title)) {
+      // only call it dead when we clearly got WhatsApp's real invite page without a group on it
+      const isInvitePage = /whatsapp/i.test(html) && html.length > 2000;
+      return isInvitePage ? { status: "invalid" } : { status: "unknown" };
+    }
     return { status: "ok", name: title, image: image || null };
   } catch {
     return { status: "unknown" };
