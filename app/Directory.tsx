@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { CATEGORIES, PLATFORMS, type Group } from "@/lib/groups";
 import AddGroup from "./AddGroup";
+import Pathfynder from "./Pathfynder";
+import { Fragment } from "react";
 
 type Sort = "popular" | "new" | "recent" | "az";
 type Status = "all" | "joined" | "not";
@@ -195,6 +197,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
       </nav>
 
       <header className="wrap hero">
+        <span className="made">🎓 made by a student, for students</span>
         <h1>
           find your <span className="hl">people</span> ✦
         </h1>
@@ -331,12 +334,14 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
         )}
 
         <section className="grid">
-          {filtered.slice(0, limit).map((g) => {
+          {filtered.slice(0, limit).map((g, i) => {
             const isJoined = joined.has(g.id);
             const isNew = firstSeen(g) >= since["7"];
             const loc = g.cities.length ? g.cities.join(" · ") : g.region ?? g.countries.join(" · ");
             return (
-              <article key={g.id} className={isJoined ? "card joined" : "card"}>
+              <Fragment key={g.id}>
+              {i === 6 && <Pathfynder />}
+              <article className={isJoined ? "card joined" : "card"}>
                 <div className="card-top">
                   <Avatar g={g} />
                   <div className="card-title">
@@ -380,9 +385,12 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
                   </div>
                 </div>
               </article>
+              </Fragment>
             );
           })}
         </section>
+        {filtered.length > 0 && filtered.length <= 6 && <Pathfynder />}
+        {filtered.length === 0 && <Pathfynder />}
 
         {filtered.length === 0 && (
           <div className="empty">
@@ -407,6 +415,13 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
           <p>
             Links come from public invites shared in community chats. Not affiliated with WhatsApp, Facebook or Telegram.
             Your joined list lives in this browser only. Never send money to strangers.
+          </p>
+          <p className="foot-made">
+            made by a student, for students 🎓 · also check out{" "}
+            <a href="https://www.pathfynder.ca" target="_blank" rel="noopener">
+              pathfynder.ca
+            </a>{" "}
+            for rides
           </p>
           <p>Facebook + Telegram groups coming soon.</p>
         </footer>
