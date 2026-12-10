@@ -24,7 +24,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Checks a batch of invite links (daily via Vercel Cron, or manually with ?key=).
- * A link is only hidden after two separate "this invite is invalid" answers; errors/rate limits change nothing.
+ * A link is only hidden after two "this invite is invalid" answers at least an hour apart; errors/rate limits change nothing.
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -54,12 +54,12 @@ export async function GET(req: Request) {
       else {
         results.push({ code: item.code, status: "unknown" });
         rateLimited++;
-        if (rateLimited >= 8) queue.length = 0; // WhatsApp is pushing back: stop and resume next run
+        if (rateLimited >= 5) queue.length = 0; // WhatsApp is pushing back: stop and resume next run
       }
-      await sleep(250);
+      await sleep(800);
     }
   }
-  await Promise.all(Array.from({ length: 4 }, worker));
+  await Promise.all(Array.from({ length: 2 }, worker));
 
   const summary = await rpc<Record<string, number>>("groupfinder_report_links", {
     p_secret: secret,
