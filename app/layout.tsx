@@ -8,7 +8,7 @@ const body = Inter({ subsets: ["latin"], variable: "--font-body" });
 export const metadata: Metadata = {
   title: "groupfinder · WhatsApp, Facebook & Telegram groups",
   description:
-    "Hundreds of community WhatsApp groups for rides, rooms, jobs and students, sorted by city and vibe. Tap join.",
+    "1,500+ community WhatsApp, Facebook and Telegram groups for rides, rooms, jobs and students, sorted by city and vibe. Tap join.",
 };
 
 export const viewport: Viewport = {
