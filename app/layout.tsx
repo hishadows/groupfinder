@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   description:
     "1,500+ community WhatsApp, Facebook and Telegram groups for rides, rooms, jobs and students, sorted by city and vibe. Tap join.",
   alternates: { canonical: "/" },
+  applicationName: "groups",
+  appleWebApp: { capable: true, title: "groups", statusBarStyle: "default" },
   openGraph: {
     type: "website",
     url: SITE,
