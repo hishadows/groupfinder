@@ -211,7 +211,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
       <nav className="top">
         <div className="wrap top-in">
           <a className="logo" href="/">
-            groupfinder<i />
+            groups<i />
           </a>
           <button className="cta" onClick={() => setAdding(true)}>
             + add group

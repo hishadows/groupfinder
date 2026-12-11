@@ -6,7 +6,7 @@ const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-disp
 const body = Inter({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
-  title: "groupfinder · WhatsApp, Facebook & Telegram groups",
+  title: "groups · WhatsApp, Facebook & Telegram groups",
   description:
     "1,500+ community WhatsApp, Facebook and Telegram groups for rides, rooms, jobs and students, sorted by city and vibe. Tap join.",
 };
