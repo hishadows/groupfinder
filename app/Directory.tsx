@@ -68,7 +68,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
   const [cat, setCat] = useState("all");
   const [country, setCountry] = useState("all");
   const [city, setCity] = useState("all");
-  const [sort, setSort] = useState<Sort>("popular");
+  const [sort, setSort] = useState<Sort>("new");
   const [status, setStatus] = useState<Status>("all");
   const [added, setAdded] = useState<Added>("any");
   const [limit, setLimit] = useState(PAGE);
@@ -94,7 +94,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
     setCat(p.get("category") ?? "all");
     setCountry(p.get("country") ?? "all");
     setCity(p.get("city") ?? "all");
-    setSort((p.get("sort") as Sort) ?? "popular");
+    setSort((p.get("sort") as Sort) ?? "new");
     const st = p.get("status");
     if (st === "joined" || st === "not") setStatus(st);
     const ad = p.get("added");
@@ -109,7 +109,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
     if (cat !== "all") p.set("category", cat);
     if (country !== "all") p.set("country", country);
     if (city !== "all") p.set("city", city);
-    if (sort !== "popular") p.set("sort", sort);
+    if (sort !== "new") p.set("sort", sort);
     if (status !== "all") p.set("status", status);
     if (added !== "any") p.set("added", added);
     const s = p.toString();
@@ -174,7 +174,7 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
   const platformCounts = useMemo(() => countBy(groups.map((g) => [g.platform])), [groups]);
   const filtered = useMemo(() => {
     const list = groups.filter((g) => matches(g));
-    if (sort === "new") list.sort((a, b) => firstSeen(b) - firstSeen(a));
+    if (sort === "new") list.sort((a, b) => firstSeen(b) - firstSeen(a) || popularity(b) - popularity(a));
     else if (sort === "recent") list.sort((a, b) => (b.last_seen_at ?? "").localeCompare(a.last_seen_at ?? ""));
     else if (sort === "az") list.sort((a, b) => norm(a.name ?? "~").localeCompare(norm(b.name ?? "~")));
     else list.sort((a, b) => popularity(b) - popularity(a));
@@ -351,8 +351,8 @@ export default function Directory({ groups, generatedAt }: { groups: Group[]; ge
           <label className="pick sort">
             <span>↕</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
+              <option value="new">newest first</option>
               <option value="popular">most popular</option>
-              <option value="new">newest</option>
               <option value="recent">recently active</option>
               <option value="az">a–z</option>
             </select>
